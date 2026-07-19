@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deckbox</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.0/tesseract.min.js"></script>
+<style>
+  :root{--ink:#12100f;--parchment:#e8e0cf;--gold:#c9a227;--blood:#8c2f28;--line:rgba(232,224,207,.16);}
+  *{box-sizing:border-box;}
+  body{margin:0;min-height:100vh;padding:22px 16px 92px;
+    background:radial-gradient(1200px 600px at 50% -10%,#3a2b3d 0%,transparent 60%),var(--ink);
+    color:var(--parchment);font-family:Inter,system-ui,sans-serif;}
+  main{max-width:640px;margin:0 auto;}
+  h1{font-family:Cinzel,Georgia,serif;font-size:clamp(24px,6.5vw,34px);margin:0 0 18px;letter-spacing:.02em;}
+  .row{display:flex;gap:8px;margin-bottom:6px;}
+  input{flex:1;min-width:0;background:#1c181b;border:1px solid var(--line);border-radius:8px;
+    color:var(--parchment);padding:13px 14px;font-size:16px;font-family:inherit;}
+  input:focus{outline:2px solid var(--gold);outline-offset:1px;}
+  button{font-family:inherit;font-size:15px;font-weight:600;background:var(--gold);color:#221b06;
+    border:0;border-radius:8px;padding:0 18px;cursor:pointer;}
+  button:focus-visible{outline:2px solid var(--parchment);outline-offset:2px;}
+  button[disabled]{opacity:.5;cursor:default;}
+  .back{background:none;color:var(--parchment);opacity:.7;padding:0;font-weight:500;margin-bottom:14px;}
+  .scan{width:100%;margin:10px 0 4px;padding:14px;font-size:16px;}
+  .msg{min-height:20px;font-size:13.5px;opacity:.75;margin:2px 2px 14px;}
+  .msg.bad{color:#e8907f;opacity:1;}
+  ul{list-style:none;padding:0;margin:0;}
+  li{display:flex;align-items:center;gap:12px;padding:10px 6px;border-bottom:1px solid var(--line);}
+  li img{width:40px;height:56px;object-fit:cover;border-radius:4px;background:#000;}
+  .nm{flex:1;min-width:0;font-size:15px;font-weight:500;}
+  .nm small{display:block;font-weight:400;opacity:.55;font-size:12.5px;}
+  .qty{font-family:Cinzel,serif;font-size:16px;}
+  .rm{background:none;color:var(--blood);font-size:22px;padding:2px 8px;}
+  .flag{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--blood);
+    border:1px solid var(--blood);border-radius:99px;padding:1px 6px;margin-left:6px;vertical-align:1px;}
+  .deck{cursor:pointer;}
+  .deck:hover .nm{color:var(--gold);}
+  .empty{opacity:.5;font-size:14px;padding:20px 4px;line-height:1.6;}
+  .count{font-family:Cinzel,serif;font-size:14px;letter-spacing:.06em;opacity:.65;margin:0 0 10px;}
+  .opt{width:100%;text-align:left;background:#1c181b;border:1px solid var(--line);
+    color:var(--parchment);border-radius:10px;padding:16px;margin-bottom:10px;font-weight:500;}
+  .opt b{display:block;font-family:Cinzel,serif;font-size:17px;font-weight:700;margin-bottom:3px;}
+  .opt small{opacity:.55;font-weight:400;font-size:13px;}
+  .opt:hover{border-color:var(--gold);}
+  .soon{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);
+    border:1px solid var(--gold);border-radius:99px;padding:2px 7px;float:right;}
+  nav{position:fixed;left:0;right:0;bottom:0;display:flex;
+    background:#1a1518;border-top:1px solid var(--line);padding:6px 0 max(6px,env(safe-area-inset-bottom));}
+  nav button{flex:1;background:none;color:var(--parchment);opacity:.45;font-size:12px;
+    font-weight:500;padding:8px 0;letter-spacing:.04em;}
+  nav button .ic{display:block;font-size:19px;margin-bottom:2px;}
+  nav button[aria-current="true"]{opacity:1;color:var(--gold);}
+
+  /* camera */
+  #cam{position:fixed;inset:0;background:#000;z-index:20;display:none;}
+  #cam video{width:100%;height:100%;object-fit:cover;}
+  #hud{position:absolute;inset:8%;border:2px solid rgba(201,162,39,.5);border-radius:14px;pointer-events:none;}
+  #hud.hit{border-color:#7ddc7d;}
+  #camUI{position:absolute;left:0;right:0;bottom:0;padding:18px 18px max(18px,env(safe-area-inset-bottom));
+    display:flex;gap:10px;align-items:center;}
+  #camUI button{flex:1;padding:15px;}
+  #camMsg{position:absolute;left:0;right:0;top:0;padding:16px;text-align:center;
+    color:var(--parchment);font-size:14px;text-shadow:0 1px 4px #000;}
+</style>
+</head>
+<body>
+<main>
+  <section id="tab-play">
+    <h1>Play</h1>
+    <button class="opt" id="playFriend"><span class="soon">Later</span><b>Play a friend</b><small>Pick someone from your friends list</small></button>
+    <button class="opt" id="playRandom"><span class="soon">Later</span><b>Random opponent</b><small>Get matched with anyone online</small></button>
+    <button class="opt" id="playBot"><span class="soon">Later</span><b>Play the robot</b><small>Practice against the computer</small></button>
+    <p class="msg" id="playMsg"></p>
+  </section>
+
+  <section id="tab-friends" hidden>
+    <h1>Friends</h1>
+    <div class="row">
+      <input id="friendName" placeholder="Friend's username" autocomplete="off">
+      <button id="addFriend">Add</button>
+    </div>
+    <p class="msg" id="friendMsg"></p>
+    <ul id="friends"></ul>
+    <p class="empty" id="noFriends">No friends added yet.</p>
+  </section>
+
+  <section id="tab-decks" hidden>
+    <div id="home">
+      <h1>My Decks</h1>
+      <div class="row">
+        <input id="deckName" placeholder="Deck name" autocomplete="off">
+        <button id="makeDeck">New deck</button>
+      </div>
+      <p class="msg" id="homeMsg"></p>
+      <ul id="decks"></ul>
+      <p class="empty" id="noDecks">No decks yet. Name one above to start.</p>
+    </div>
+    <div id="inside" hidden>
+      <button class="back" id="back">‹ All decks</button>
+      <h1 id="title"></h1>
+      <button class="scan" id="openCam">Scan a card</button>
+      <button class="scan" id="photoBtn" style="background:transparent;border:1px solid var(--line);color:var(--parchment);">Take a photo instead</button>
+      <input id="photoFile" type="file" accept="image/*" capture="environment" hidden>
+      <details style="margin:6px 0 10px;">
+        <summary style="opacity:.5;font-size:13px;cursor:pointer;">Type a name instead</summary>
+        <div class="row" style="margin-top:8px;">
+          <input id="q" placeholder="Card name" autocomplete="off">
+          <button id="add">Add</button>
+        </div>
+      </details>
+      <p class="msg" id="msg"></p>
+      <p class="count" id="count"></p>
+      <ul id="cards"></ul>
+      <p class="empty" id="noCards">No cards in this deck yet.</p>
+    </div>
+  </section>
+  <p style="text-align:center;opacity:.3;font-size:11px;letter-spacing:.1em;margin:30px 0 0;">VERSION 7 &middot; AUTO-SCAN</p>
+</main>
+
+<nav>
+  <button data-tab="play" aria-current="true"><span class="ic">⚔</span>Play</button>
+  <button data-tab="friends"><span class="ic">☻</span>Friends</button>
+  <button data-tab="decks"><span class="ic">▦</span>Decks</button>
+</nav>
+
+<div id="cam">
+  <video id="vid" playsinline muted></video>
+  <div id="hud"></div>
+  <p id="camMsg">Hold a card up to the camera. It scans by itself. (v7)</p>
+  <div id="camUI">
+    <button class="back" id="closeCam" style="flex:0 0 auto;opacity:1;color:#fff;">Done</button>
+    <button id="shoot">Scan now</button>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let decks = [], friends = [], open = null;
+
+document.querySelectorAll('nav button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-current', x === b));
+    ['play','friends','decks'].forEach(t => $('tab-' + t).hidden = (t !== b.dataset.tab));
+  };
+});
+
+async function load(){
+  try{ const r = await window.storage.get('decks');   if(r && r.value) decks   = JSON.parse(r.value); }catch(e){}
+  try{ const r = await window.storage.get('friends'); if(r && r.value) friends = JSON.parse(r.value); }catch(e){}
+  drawHome(); drawFriends();
+}
+async function save(key, val, msgId){
+  try{ await window.storage.set(key, JSON.stringify(val)); }
+  catch(e){ say(msgId || 'msg', "Couldn't save. It's still here for now.", true); }
+}
+function say(id, t, bad){ $(id).textContent = t; $(id).className = 'msg' + (bad ? ' bad' : ''); }
+
+['playFriend','playRandom','playBot'].forEach(id => {
+  $(id).onclick = () => say('playMsg','Games aren\u2019t built yet \u2014 decks work today.');
+});
+
+function drawFriends(){
+  const ul = $('friends'); ul.innerHTML = '';
+  $('noFriends').style.display = friends.length ? 'none' : 'block';
+  friends.forEach((f,i) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="nm"><span></span><small>offline</small></span><button class="rm" aria-label="Remove friend">×</button>';
+    li.querySelector('.nm span').textContent = f;
+    li.querySelector('.rm').onclick = () => { friends.splice(i,1); drawFriends(); save('friends',friends,'friendMsg'); };
+    ul.appendChild(li);
+  });
+}
+$('addFriend').onclick = () => {
+  const n = $('friendName').value.trim();
+  if(!n){ say('friendMsg','Type a username first.',true); return; }
+  friends.push(n); $('friendName').value=''; say('friendMsg','');
+  drawFriends(); save('friends',friends,'friendMsg');
+};
+$('friendName').addEventListener('keydown', e => { if(e.key==='Enter') $('addFriend').click(); });
+
+function drawHome(){
+  const ul = $('decks'); ul.innerHTML = '';
+  $('noDecks').style.display = decks.length ? 'none' : 'block';
+  decks.forEach((d,i) => {
+    const n = d.cards.reduce((s,c) => s + c.qty, 0);
+    const li = document.createElement('li');
+    li.className = 'deck';
+    li.innerHTML = '<span class="nm"><span></span><small>' + n + (n===1?' card':' cards') + '</small></span><button class="rm" aria-label="Delete deck">×</button>';
+    li.querySelector('.nm span').textContent = d.name;
+    li.onclick = () => openDeck(i);
+    li.querySelector('.rm').onclick = e => {
+      e.stopPropagation();
+      if(confirm('Delete the deck "' + d.name + '"?')){ decks.splice(i,1); drawHome(); save('decks',decks,'homeMsg'); }
+    };
+    ul.appendChild(li);
+  });
+}
+$('makeDeck').onclick = () => {
+  const name = $('deckName').value.trim();
+  if(!name){ say('homeMsg','Give the deck a name first.',true); return; }
+  decks.push({name, cards:[]});
+  $('deckName').value=''; say('homeMsg','');
+  drawHome(); save('decks',decks,'homeMsg');
+  openDeck(decks.length - 1);
+};
+$('deckName').addEventListener('keydown', e => { if(e.key==='Enter') $('makeDeck').click(); });
+
+function openDeck(i){
+  open = i;
+  $('home').hidden = true; $('inside').hidden = false;
+  $('title').textContent = decks[i].name;
+  say('msg',''); drawCards();
+}
+$('back').onclick = () => { open = null; $('inside').hidden = true; $('home').hidden = false; drawHome(); };
+
+function drawCards(){
+  const d = decks[open], ul = $('cards');
+  ul.innerHTML = '';
+  const n = d.cards.reduce((s,c) => s + c.qty, 0);
+  $('count').textContent = n + (n===1?' card':' cards');
+  $('noCards').style.display = d.cards.length ? 'none' : 'block';
+  d.cards.forEach((c,i) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<img src="' + c.img + '" alt="">' +
+      '<span class="nm"><span></span><small></small></span>' +
+      '<span class="qty">' + c.qty + '×</span>' +
+      '<button class="rm" aria-label="Remove one">−</button>';
+    li.querySelector('.nm span').textContent = c.name;
+    li.querySelector('small').textContent = c.type;
+    if(!c.scanned){
+      const f = document.createElement('span');
+      f.className = 'flag'; f.textContent = 'not scanned';
+      li.querySelector('.nm span').after(f);
+    }
+    li.querySelector('.rm').onclick = () => {
+      c.qty--; if(c.qty <= 0) d.cards.splice(i,1);
+      drawCards(); save('decks',decks,'msg');
+    };
+    ul.appendChild(li);
+  });
+}
+
+async function lookup(name, msgId){
+  const res = await fetch('https://api.scryfall.com/cards/named?fuzzy=' + encodeURIComponent(name));
+  if(!res.ok) return null;
+  return res.json();
+}
+function put(c, scanned){
+  const d = decks[open];
+  const has = d.cards.find(x => x.id === c.id);
+  if(has){ has.qty++; if(scanned) has.scanned = true; }
+  else d.cards.push({ id:c.id, name:c.name, type:c.type_line || '', qty:1, scanned: !!scanned,
+    img:(c.image_uris && c.image_uris.small) ||
+        (c.card_faces && c.card_faces[0].image_uris && c.card_faces[0].image_uris.small) || '' });
+  drawCards(); save('decks',decks,'msg');
+}
+async function addCard(){
+  const name = $('q').value.trim();
+  if(!name) return;
+  say('msg','Looking up ' + name + '\u2026');
+  try{
+    const c = await lookup(name);
+    if(!c){ say('msg','No card found called "' + name + '".', true); return; }
+    $('q').value=''; say('msg','Added ' + c.name + ' \u2014 marked unproven until you scan it.'); put(c, false);
+  }catch(e){ say('msg','Could not reach the card database.', true); }
+}
+$('add').onclick = addCard;
+$('q').addEventListener('keydown', e => { if(e.key==='Enter') addCard(); });
+
+/* ---------- camera scanning ---------- */
+let stream = null;
+$('openCam').onclick = async () => {
+  $('cam').style.display = 'block';
+  $('camMsg').textContent = "Line the card up in the box. Keep the dashed strip on the card's name.";
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:{ ideal:'environment' } } });
+    $('vid').srcObject = stream;
+    await $('vid').play();
+    $('camMsg').textContent = 'Warming up the reader\u2026';
+    await getWorker();
+    $('camMsg').textContent = 'Hold a card up. It scans by itself.';
+    looping = true; loop();
+  }catch(e){
+    $('camMsg').textContent = 'This page can\u2019t open the live camera here. Close this and use \u201cTake a photo instead\u201d.';
+  }
+};
+function closeCam(){
+  looping = false;
+  $('cam').style.display = 'none';
+  if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+}
+$('closeCam').onclick = closeCam;
+
+let worker = null, looping = false, recent = {};
+
+async function getWorker(){
+  if(worker) return worker;
+  worker = await Tesseract.createWorker('eng');
+  await worker.setParameters({
+    tessedit_char_whitelist:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',- ",
+    tessedit_pageseg_mode:'6'
+  });
+  return worker;
+}
+
+/* grab the frame, shrink it, boost contrast */
+function frameCanvas(){
+  const v = $('vid');
+  const w = 1000, h = Math.round(v.videoHeight * (w / v.videoWidth));
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d');
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(v, 0, 0, w, h);
+  const img = cx.getImageData(0,0,w,h), p = img.data;
+  for(let i=0;i<p.length;i+=4){
+    const g = 0.3*p[i] + 0.59*p[i+1] + 0.11*p[i+2];
+    const t = g < 110 ? 0 : (g > 170 ? 255 : (g-110)*255/60);
+    p[i]=p[i+1]=p[i+2]=t;
+  }
+  cx.putImageData(img,0,0);
+  return cv;
+}
+
+/* one pass: read every line of text, try the biggest ones as card names */
+async function scanOnce(){
+  const v = $('vid');
+  if(!v.videoWidth) return false;
+  const w = await getWorker();
+  const { data } = await w.recognize(frameCanvas(), {}, { text:true, blocks:true });
+
+  /* pull out text lines: newer readers hide them inside blocks, older ones don't */
+  let raw = [];
+  if(Array.isArray(data.blocks)){
+    data.blocks.forEach(b => (b.paragraphs || []).forEach(p => (p.lines || []).forEach(l => raw.push(l))));
+  }
+  if(Array.isArray(data.lines) && !raw.length) raw = data.lines;
+  if(!raw.length && data.text){
+    raw = data.text.split('\n').map(t => ({ text:t, bbox:null }));
+  }
+
+  const lines = raw
+    .map(l => ({
+      text: (l.text || '').replace(/[^A-Za-z',\- ]/g,' ').replace(/\s+/g,' ').trim(),
+      size: l.bbox ? (l.bbox.y1 - l.bbox.y0) : 0
+    }))
+    .filter(l => l.text.length >= 4 && /[A-Za-z]{3}/.test(l.text))
+    .sort((a,b) => b.size - a.size)
+    .slice(0,4);
+
+  if(lines.length) $('camMsg').textContent = 'Saw: ' + lines.map(l => l.text).join(' / ').slice(0,70);
+
+  for(const l of lines){
+    try{
+      const c = await lookup(l.text);
+      if(!c) continue;
+      const now = Date.now();
+      if(recent[c.id] && now - recent[c.id] < 3500) return true;  /* same card still in view */
+      recent[c.id] = now;
+      put(c, true);
+      $('hud').classList.add('hit');
+      setTimeout(() => $('hud').classList.remove('hit'), 700);
+      $('camMsg').textContent = 'Added ' + c.name + '. Next card.';
+      say('msg','Added ' + c.name + '.');
+      return true;
+    }catch(e){}
+  }
+  return false;
+}
+
+async function loop(){
+  while(looping){
+    try{
+      const hit = await scanOnce();
+      if(!hit && $('camMsg').textContent.indexOf('Added') === -1)
+        $('camMsg').textContent = 'Looking for a card name\u2026';
+    }catch(e){}
+    await new Promise(r => setTimeout(r, 400));
+  }
+}
+
+$('shoot').onclick = () => { $('camMsg').textContent = 'Scanning\u2026'; scanOnce(); };
+
+/* ---- read a name out of any canvas ---- */
+async function readName(cv){
+  const ctx = cv.getContext('2d');
+  const img = ctx.getImageData(0,0,cv.width,cv.height), p = img.data;
+  for(let i=0;i<p.length;i+=4){
+    let g = 0.3*p[i] + 0.59*p[i+1] + 0.11*p[i+2];
+    g = g < 120 ? 0 : (g > 165 ? 255 : (g-120)*255/45);
+    p[i]=p[i+1]=p[i+2]=g;
+  }
+  ctx.putImageData(img,0,0);
+  const { data } = await Tesseract.recognize(cv, 'eng', {
+    tessedit_char_whitelist:"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',- ",
+    tessedit_pageseg_mode:'7'
+  });
+  return (data.text || '').replace(/[^A-Za-z\',\- ]/g,' ').replace(/\s+/g,' ').trim();
+}
+
+/* ---- photo fallback: works even when the live camera is blocked ---- */
+$('photoBtn').onclick = () => $('photoFile').click();
+$('photoFile').onchange = async e => {
+  const file = e.target.files[0];
+  if(!file) return;
+  $('photoFile').value = '';
+  say('msg','Reading the photo\u2026');
+  const im = new Image();
+  im.src = URL.createObjectURL(file);
+  await im.decode();
+  /* the card name sits near the top, so try that band first, then the whole photo */
+  const bands = [[0.03,0.20],[0,1]];
+  for(const [t,b] of bands){
+    const cv = document.createElement('canvas');
+    const sy = im.height*t, sh = im.height*(b-t), up = Math.min(3, 1600/im.width);
+    cv.width = im.width*up; cv.height = sh*up;
+    const cx = cv.getContext('2d');
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(im, 0, sy, im.width, sh, 0, 0, cv.width, cv.height);
+    try{
+      const text = await readName(cv);
+      if(text.length < 3) continue;
+      const c = await lookup(text);
+      if(c){ put(c, true); say('msg','Added ' + c.name + ' from the photo.'); return; }
+    }catch(err){}
+  }
+  say('msg',"Couldn\u2019t read a card name in that photo. Get closer to the name, with good light.", true);
+};
+
+load();
+</script>
+</body>
+</html>
